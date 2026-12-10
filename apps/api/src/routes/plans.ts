@@ -185,17 +185,17 @@ plansRouter.post(
         return res.status(403).json({ error: "Access denied" });
       }
 
-      const count = await generatePlansService(orgId);
+      const { created, skipped } = await generatePlansService(orgId);
 
       await auditLog(AuditAction.PLAN_GENERATED, {
         userId: req.user!.userId,
         entityType: "Organisation",
         entityId: orgId,
-        metadata: { plansCreated: count },
+        metadata: { plansCreated: created, plansSkipped: skipped },
         req,
       });
 
-      return res.status(201).json({ created: count });
+      return res.status(201).json({ created, skipped });
     } catch (err) {
       next(err);
     }

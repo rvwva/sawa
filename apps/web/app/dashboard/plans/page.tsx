@@ -127,6 +127,14 @@ const CHIP: Record<DisplayStatus, { cls: string; dot?: string; check?: boolean }
   upcoming:      { cls: "bg-gray-100 text-gray-600 border-gray-200" },
 };
 
+// Arabic counts need four forms: 1, 2, 3–10, and 11+.
+function createdKey(n: number): TranslationKey {
+  if (n === 1) return "plans_created_1";
+  if (n === 2) return "plans_created_2";
+  if (n <= 10) return "plans_created_few";
+  return "plans_created_many";
+}
+
 function planStatus(plan: Plan): DisplayStatus {
   const s = plan.steps.map((x) => x.displayStatus);
   if (s.length === 0) return "upcoming";
@@ -158,7 +166,7 @@ function ProgressBar({ done, total }: { done: number; total: number }) {
   const pct = total ? Math.round((done / total) * 100) : 0;
   return (
     <div className="mt-2 h-1.5 w-full max-w-[9rem] rounded-full bg-gray-100">
-      <div className="h-full rounded-full bg-gray-800" style={{ width: `${pct}%` }} />
+      <div className="h-full rounded-full bg-forest" style={{ width: `${pct}%` }} />
     </div>
   );
 }
@@ -312,8 +320,8 @@ export default function ActionPlansPage() {
     try {
       const res = await fetch(`${API_BASE}/plans/${orgId}/generate`, { method: "POST", headers: authHeaders() });
       if (!res.ok) throw new Error();
-      const { created } = (await res.json()) as { created: number };
-      setNotice(created === 0 ? { key: "plans_none_needed" } : { key: "plans_generated_n", n: created });
+      const { created } = (await res.json()) as { created: number; skipped: number };
+      setNotice(created === 0 ? { key: "plans_none_needed" } : { key: createdKey(created), n: created });
       await load();
     } catch {
       setNotice({ key: "plans_action_error" });
@@ -368,15 +376,13 @@ export default function ActionPlansPage() {
           <h1 className="text-2xl font-bold text-gray-900">{t("plans_title")}</h1>
           {headerBits.length > 0 && <p className="mt-1 text-sm text-gray-500">{headerBits.join(" · ")}</p>}
         </div>
-        {drafts.length === 0 && (
-          <button
-            onClick={generate}
-            disabled={generating}
-            className="rounded-lg bg-gray-900 px-4 py-2 text-sm font-semibold text-white hover:bg-gray-800 disabled:opacity-60"
-          >
-            {generating ? t("plans_generating") : t("plans_generate")}
-          </button>
-        )}
+        <button
+          onClick={generate}
+          disabled={generating}
+          className="rounded-lg bg-forest px-4 py-2 text-sm font-semibold text-white hover:bg-forest-hover disabled:opacity-60"
+        >
+          {generating ? t("plans_generating") : t("plans_generate")}
+        </button>
       </header>
 
       {loadFailed && <p className="rounded-xl border border-gray-200 bg-white p-4 text-sm text-gray-700">{t("plans_error")}</p>}
@@ -407,7 +413,7 @@ export default function ActionPlansPage() {
                 </div>
                 <button
                   onClick={() => setApprovePlan(p)}
-                  className="rounded-lg bg-gray-900 px-4 py-2 text-sm font-semibold text-white hover:bg-gray-800"
+                  className="rounded-lg bg-forest px-4 py-2 text-sm font-semibold text-white hover:bg-forest-hover"
                 >
                   {t("plans_review_approve")}
                 </button>
@@ -687,7 +693,7 @@ function AttentionRow({
       : ds === "adapted" ? respondedSince(step, "SUPPORT_OFFERED", "ADAPTED") : null;
   const acknowledged = ds === "adapted" ? respondedSince(step, "ACKNOWLEDGED", "ADAPTED") : null;
 
-  const btnPrimary = "rounded-lg bg-gray-900 px-3.5 py-2 text-sm font-semibold text-white hover:bg-gray-800 disabled:opacity-60";
+  const btnPrimary = "rounded-lg bg-forest px-3.5 py-2 text-sm font-semibold text-white hover:bg-forest-hover disabled:opacity-60";
   const btnSecondary = "rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm font-semibold text-gray-800 hover:bg-gray-50 disabled:opacity-60";
 
   return (
@@ -926,7 +932,7 @@ function ApproveDialog({
         <button
           onClick={approve}
           disabled={saving || !dir}
-          className="rounded-lg bg-gray-900 px-4 py-2 text-sm font-semibold text-white hover:bg-gray-800 disabled:opacity-60"
+          className="rounded-lg bg-forest px-4 py-2 text-sm font-semibold text-white hover:bg-forest-hover disabled:opacity-60"
         >
           {saving ? t("plans_approving") : t("plans_approve_btn")}
         </button>

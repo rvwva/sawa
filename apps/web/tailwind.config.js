@@ -20,6 +20,11 @@ module.exports = {
           800: "#843c1c",
           900: "#6b321a",
         },
+        // Primary action colour from the action plans design (buttons, progress fills).
+        forest: {
+          DEFAULT: "#1E3A2C",
+          hover:   "#2F5442",
+        },
         sage: {
           50:  "#f4f7f4",
           100: "#e6ede6",
