@@ -228,7 +228,12 @@ export function buildPlanData(
 
 const REQUIRED_SCALES = ["CBI", "PSYCH_SAFETY", "LMX7", "TURNOVER"];
 
-export async function generatePlans(organisationId: string): Promise<number> {
+export interface GenerateResult {
+  created: number;
+  skipped: number;
+}
+
+export async function generatePlans(organisationId: string): Promise<GenerateResult> {
   const cards = await prisma.onaInsightCard.findMany({
     where: { organisationId },
     include: { department: true },
@@ -356,7 +361,27 @@ export async function generatePlans(organisationId: string): Promise<number> {
     );
   }
 
-  for (const data of toCreate) await prisma.actionPlan.create({ data });
-  logger.info(`generatePlans: created ${toCreate.length} plans for org ${organisationId}`);
-  return toCreate.length;
+  // A DRAFT or ACTIVE plan for the same department (null = organisation-wide) and template
+  // already covers this need, so generating again must not duplicate it.
+  const existing = await prisma.actionPlan.findMany({
+    where: { organisationId, status: { in: ["DRAFT", "ACTIVE"] } },
+    select: { departmentId: true, templateKey: true },
+  });
+  const planKey = (departmentId: string | null | undefined, templateKey: string) => `${departmentId ?? ""}|${templateKey}`;
+  const taken = new Set(existing.map((e) => planKey(e.departmentId, e.templateKey)));
+
+  let created = 0;
+  let skipped = 0;
+  for (const data of toCreate) {
+    const key = planKey(data.departmentId, data.templateKey);
+    if (taken.has(key)) {
+      skipped++;
+      continue;
+    }
+    await prisma.actionPlan.create({ data });
+    taken.add(key);
+    created++;
+  }
+  logger.info(`generatePlans: created ${created}, skipped ${skipped} existing for org ${organisationId}`);
+  return { created, skipped };
 }

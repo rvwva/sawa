@@ -133,6 +133,48 @@ describe("GET /api/plans/:orgId/:id for MANAGER", () => {
   });
 });
 
+// ─── Directory (sponsor / partner / manager pickers) ─────────────────────────
+
+describe("GET /api/plans/:orgId/directory", () => {
+  it("EXECUTIVE of the org gets active users and departments, without emails", async () => {
+    p.user.findMany.mockResolvedValueOnce([{ id: "u1", firstName: "A", lastName: "B", role: "EXECUTIVE", departmentId: null }]);
+    p.department.findMany.mockResolvedValueOnce([{ id: "dept-1", name: "Support", nameAr: "الدعم" }]);
+    const res = await request(plansApp()).get("/api/plans/org-1/directory").set("Authorization", `Bearer ${token(EXEC)}`);
+    expect(res.status).toBe(200);
+    expect(res.body.users).toHaveLength(1);
+    expect(res.body.departments).toHaveLength(1);
+    const q = p.user.findMany.mock.calls[0][0];
+    expect(q.where).toEqual({ organisationId: "org-1", isActive: true, deletedAt: null });
+    expect(q.select).not.toHaveProperty("email");
+    expect(p.actionPlan.findFirst).not.toHaveBeenCalled();
+  });
+
+  it("EXECUTIVE of another org → 403", async () => {
+    const res = await request(plansApp())
+      .get("/api/plans/org-1/directory")
+      .set("Authorization", `Bearer ${token({ ...EXEC, organisationId: "org-2" })}`);
+    expect(res.status).toBe(403);
+    expect(p.user.findMany).not.toHaveBeenCalled();
+  });
+
+  it("MANAGER → 403", async () => {
+    const res = await request(plansApp()).get("/api/plans/org-1/directory").set("Authorization", `Bearer ${token(MANAGER)}`);
+    expect(res.status).toBe(403);
+  });
+});
+
+describe("GET /api/plans/:orgId includes owners, updates and sponsor", () => {
+  it("list query includes step owner names and updates", async () => {
+    p.actionPlan.findMany.mockResolvedValueOnce([]);
+    await request(plansApp()).get("/api/plans/org-1").set("Authorization", `Bearer ${token(EXEC)}`);
+    const inc = p.actionPlan.findMany.mock.calls[0][0].include;
+    expect(inc.steps.include.owner.select).toEqual({ id: true, firstName: true, lastName: true });
+    expect(inc.steps.include.updates).toBeDefined();
+    expect(inc.sponsor.select).not.toHaveProperty("email");
+    expect(inc.partnerDepartment).toBeDefined();
+  });
+});
+
 // ─── Step updates (record + state change) ────────────────────────────────────
 
 describe("POST /api/plans/steps/:id/updates", () => {
@@ -482,6 +524,48 @@ describe("generatePlans", () => {
     p.score.findMany.mockResolvedValueOnce([]);
     p.respondent.count.mockResolvedValue(5);
   }
+
+  it("calling generate twice creates the plans once", async () => {
+    // Stateful store: plans created by the first call are found by the second.
+    const store: { departmentId: string | null; templateKey: string; status: string }[] = [];
+    p.actionPlan.create.mockImplementation(({ data }: any) => {
+      store.push({ departmentId: data.departmentId, templateKey: data.templateKey, status: "DRAFT" });
+      return Promise.resolve({ id: `plan-${store.length}` });
+    });
+    p.actionPlan.findMany.mockImplementation(({ where }: any) =>
+      Promise.resolve(store.filter((x) => where.status.in.includes(x.status)))
+    );
+
+    // Burnout + isolation in dept-1, and only CBI measured → dept plan + org-wide MEASUREMENT_GAP.
+    const run = () => {
+      setup(["high_isolation", "elevated_burnout"]);
+      p.assessmentCycle.findMany.mockReset().mockResolvedValueOnce([{ id: "c0", assessment: { type: "CBI" } }]);
+      return generatePlans("org-1");
+    };
+
+    expect(await run()).toEqual({ created: 2, skipped: 0 });
+    expect(await run()).toEqual({ created: 0, skipped: 2 });
+    expect(p.actionPlan.create).toHaveBeenCalledTimes(2);
+    expect(store.map((x) => `${x.departmentId}|${x.templateKey}`).sort()).toEqual([
+      "dept-1|WORKLOAD_MANAGER_CONNECTION",
+      "null|MEASUREMENT_GAP",
+    ]);
+    expect(p.actionPlan.findMany.mock.calls[0][0].where).toEqual({
+      organisationId: "org-1",
+      status: { in: ["DRAFT", "ACTIVE"] },
+    });
+
+    p.actionPlan.create.mockReset().mockResolvedValue({ id: "plan-1" });
+    p.actionPlan.findMany.mockReset().mockResolvedValue([]);
+  });
+
+  it("POST /generate returns created and skipped", async () => {
+    setup(["high_isolation", "elevated_burnout"]);
+    p.actionPlan.findMany.mockResolvedValueOnce([{ departmentId: "dept-1", templateKey: "WORKLOAD_MANAGER_CONNECTION" }]);
+    const res = await request(plansApp()).post("/api/plans/org-1/generate").set("Authorization", `Bearer ${token(EXEC)}`);
+    expect(res.status).toBe(201);
+    expect(res.body).toEqual({ created: 0, skipped: 1 });
+  });
 
   it("burnout + isolation → WORKLOAD_MANAGER_CONNECTION (HIGH)", async () => {
     setup(["high_isolation", "elevated_burnout"]);

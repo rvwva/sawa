@@ -51,6 +51,7 @@ export const prisma = {
     create: jest.fn().mockResolvedValue({}),
   },
   user: {
+    findMany: jest.fn().mockResolvedValue([]),
     findFirst: jest.fn().mockResolvedValue(null),
     findUnique: jest.fn().mockResolvedValue(null),
   },

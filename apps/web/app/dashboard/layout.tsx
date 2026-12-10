@@ -3,12 +3,19 @@ import { useEffect, useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
 import LanguageToggle from "@/components/ui/LanguageToggle";
-import { dir, Lang, useTranslations } from "@/lib/i18n";
+import { dir, Lang, TranslationKey, useTranslations } from "@/lib/i18n";
 import { DashLangContext, DashUserContext, type DashUser } from "./context";
 
 // ─── Nav items ────────────────────────────────────────────────────────────────
 
-const NAV = [
+type NavItem = {
+  href: string;
+  label?: { en: string; ar: string };
+  labelKey?: TranslationKey;
+  icon: React.ReactNode;
+};
+
+const NAV: NavItem[] = [
   {
     href: "/dashboard",
     label: { en: "Overview", ar: "نظرة عامة" },
@@ -16,6 +23,16 @@ const NAV = [
       <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={1.8} viewBox="0 0 24 24">
         <path strokeLinecap="round" strokeLinejoin="round"
           d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
+      </svg>
+    ),
+  },
+  {
+    href: "/dashboard/plans",
+    labelKey: "nav_plans" as TranslationKey,
+    icon: (
+      <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={1.8} viewBox="0 0 24 24">
+        <path strokeLinecap="round" strokeLinejoin="round"
+          d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
       </svg>
     ),
   },
@@ -88,7 +105,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
         {/* Nav */}
         <nav className="flex-1 px-3 py-4 space-y-0.5 overflow-y-auto">
-          {NAV.map(({ href, label, icon }) => (
+          {NAV.map(({ href, label, labelKey, icon }) => (
             <Link
               key={href}
               href={href}
@@ -103,7 +120,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               <span className={isActive(href) ? "text-brand-500" : "text-gray-400"}>
                 {icon}
               </span>
-              {lang === "ar" ? label.ar : label.en}
+              {labelKey ? t(labelKey) : lang === "ar" ? label!.ar : label!.en}
             </Link>
           ))}
         </nav>
