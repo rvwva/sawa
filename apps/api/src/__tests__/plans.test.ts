@@ -133,6 +133,48 @@ describe("GET /api/plans/:orgId/:id for MANAGER", () => {
   });
 });
 
+// ─── Directory (sponsor / partner / manager pickers) ─────────────────────────
+
+describe("GET /api/plans/:orgId/directory", () => {
+  it("EXECUTIVE of the org gets active users and departments, without emails", async () => {
+    p.user.findMany.mockResolvedValueOnce([{ id: "u1", firstName: "A", lastName: "B", role: "EXECUTIVE", departmentId: null }]);
+    p.department.findMany.mockResolvedValueOnce([{ id: "dept-1", name: "Support", nameAr: "الدعم" }]);
+    const res = await request(plansApp()).get("/api/plans/org-1/directory").set("Authorization", `Bearer ${token(EXEC)}`);
+    expect(res.status).toBe(200);
+    expect(res.body.users).toHaveLength(1);
+    expect(res.body.departments).toHaveLength(1);
+    const q = p.user.findMany.mock.calls[0][0];
+    expect(q.where).toEqual({ organisationId: "org-1", isActive: true, deletedAt: null });
+    expect(q.select).not.toHaveProperty("email");
+    expect(p.actionPlan.findFirst).not.toHaveBeenCalled();
+  });
+
+  it("EXECUTIVE of another org → 403", async () => {
+    const res = await request(plansApp())
+      .get("/api/plans/org-1/directory")
+      .set("Authorization", `Bearer ${token({ ...EXEC, organisationId: "org-2" })}`);
+    expect(res.status).toBe(403);
+    expect(p.user.findMany).not.toHaveBeenCalled();
+  });
+
+  it("MANAGER → 403", async () => {
+    const res = await request(plansApp()).get("/api/plans/org-1/directory").set("Authorization", `Bearer ${token(MANAGER)}`);
+    expect(res.status).toBe(403);
+  });
+});
+
+describe("GET /api/plans/:orgId includes owners, updates and sponsor", () => {
+  it("list query includes step owner names and updates", async () => {
+    p.actionPlan.findMany.mockResolvedValueOnce([]);
+    await request(plansApp()).get("/api/plans/org-1").set("Authorization", `Bearer ${token(EXEC)}`);
+    const inc = p.actionPlan.findMany.mock.calls[0][0].include;
+    expect(inc.steps.include.owner.select).toEqual({ id: true, firstName: true, lastName: true });
+    expect(inc.steps.include.updates).toBeDefined();
+    expect(inc.sponsor.select).not.toHaveProperty("email");
+    expect(inc.partnerDepartment).toBeDefined();
+  });
+});
+
 // ─── Step updates (record + state change) ────────────────────────────────────
 
 describe("POST /api/plans/steps/:id/updates", () => {

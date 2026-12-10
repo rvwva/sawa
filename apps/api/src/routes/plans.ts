@@ -79,13 +79,56 @@ plansRouter.get(
             : {}),
         },
         include: {
-          steps: { orderBy: { order: "asc" } },
+          steps: {
+            orderBy: { order: "asc" },
+            include: {
+              owner: { select: { id: true, firstName: true, lastName: true } },
+              updates: { orderBy: { createdAt: "asc" } },
+            },
+          },
           department: { select: { id: true, name: true, nameAr: true } },
+          partnerDepartment: { select: { id: true, name: true, nameAr: true } },
+          sponsor: { select: { id: true, firstName: true, lastName: true } },
         },
         orderBy: { createdAt: "desc" },
       });
 
       return res.json(plans.filter((p) => canViewPlan(user, p)).map(planWithDisplayStatus));
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+// ─── GET /api/plans/:orgId/directory ─────────────────────────────────────────
+// Active users and departments of the organisation, for the approve pickers.
+// Registered before /:orgId/:id so "directory" is not read as a plan id.
+
+plansRouter.get(
+  "/:orgId/directory",
+  requireAuth,
+  requireRole("ADMIN", "EXECUTIVE"),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { orgId } = req.params;
+      if (req.user!.role === "EXECUTIVE" && req.user!.organisationId !== orgId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+
+      const [users, departments] = await Promise.all([
+        prisma.user.findMany({
+          where: { organisationId: orgId, isActive: true, deletedAt: null },
+          select: { id: true, firstName: true, lastName: true, role: true, departmentId: true },
+          orderBy: [{ firstName: "asc" }, { lastName: "asc" }],
+        }),
+        prisma.department.findMany({
+          where: { organisationId: orgId },
+          select: { id: true, name: true, nameAr: true },
+          orderBy: { name: "asc" },
+        }),
+      ]);
+
+      return res.json({ users, departments });
     } catch (err) {
       next(err);
     }
@@ -103,7 +146,13 @@ plansRouter.get(
       const plan = await prisma.actionPlan.findFirst({
         where: { id: req.params.id, organisationId: req.params.orgId },
         include: {
-          steps: { orderBy: { order: "asc" }, include: { updates: { orderBy: { createdAt: "asc" } } } },
+          steps: {
+            orderBy: { order: "asc" },
+            include: {
+              owner: { select: { id: true, firstName: true, lastName: true } },
+              updates: { orderBy: { createdAt: "asc" } },
+            },
+          },
           department: { select: { id: true, name: true, nameAr: true } },
           partnerDepartment: { select: { id: true, name: true, nameAr: true } },
           approvedBy: { select: { id: true, firstName: true, lastName: true } },
